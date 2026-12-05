@@ -6,7 +6,7 @@ from app.services.grading_service import GradeModelResult, required_condition_id
 from core.main import evaluate_event
 from core.step01_DecisionEvent import CriterionAssessment, DecisionEvent, GradingContext
 
-def evaluate_grade(request_id: str, answer: GradeInput, model_result: GradeModelResult, revision: str) -> GradeRecord:
+def evaluate_grade(request_id: str, answer: GradeInput, model_result: GradeModelResult) -> GradeRecord:
     output = model_result.prediction
     condition_ids = required_condition_ids(answer)
     model_assessments = {item.criterion_id: item for item in output.assessments}

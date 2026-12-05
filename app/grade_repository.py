@@ -30,7 +30,7 @@ def save_grade(record: GradeRecord) -> None:
         error_code = exc.response["Error"]["Code"]
 
         if error_code == "ConditionalCheckFailedException":
-            raise DuplicateGradeError(record.request_id, record.revision) from exc
+            raise DuplicateGradeError(record.request_id) from exc
 
         raise
 
