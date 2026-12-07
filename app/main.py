@@ -1,9 +1,11 @@
+from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4
 
 from app.grade_repository import DuplicateGradeError, get_grade, save_grade
@@ -13,6 +15,15 @@ from app.services.grading_service import GradeAIError, request_prediction
 from app.utils.structured_logging import log_request_completed
 
 app = FastAPI(title="AI Short-Answer Grading Review")
+
+review_dir = Path(__file__).resolve().parent / "review"
+app.mount("/review-assets", StaticFiles(directory=review_dir), name="review-assets")
+
+
+@app.get("/review", response_class=HTMLResponse, include_in_schema=False)
+def review_page() -> FileResponse:
+    return FileResponse(review_dir / "index.html", media_type="text/html")
+
 
 def error_response(request: Request, status_code: int, error_type: str, message: str) -> JSONResponse:
     request.state.error_type = error_type
