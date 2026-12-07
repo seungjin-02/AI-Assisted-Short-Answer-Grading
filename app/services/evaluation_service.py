@@ -1,6 +1,7 @@
 from dataclasses import asdict
 from datetime import UTC, datetime
 from uuid import uuid4
+
 from app.schemas import CriterionReview, GradeInput, GradePrediction, GradeRecord, GradeReview
 from app.services.grading_service import GradeModelResult, required_condition_ids
 from core.main import evaluate_event
@@ -27,7 +28,13 @@ def evaluate_grade(request_id: str, answer: GradeInput, model_result: GradeModel
             quote_found=quote_found,
         )
         assessments.append(assessment)
-        criterion_reviews.append(CriterionReview(**assessment.model_dump(), criterion_text=text))
+        criterion_reviews.append(
+            CriterionReview(
+                **assessment.model_dump(),
+                criterion_text=text,
+                quote=item.quote,
+            )
+        )
 
     event = DecisionEvent(
         event_id=str(uuid4()),
