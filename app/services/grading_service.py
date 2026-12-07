@@ -3,15 +3,14 @@ import os
 from dataclasses import dataclass
 from hashlib import sha256
 from time import perf_counter
-from google import genai
-from google.genai import errors, types
-from httpx2 import TimeoutException, TransportError
+
+from openai import APIError, APITimeoutError, OpenAI
 from pydantic import ValidationError
+
 from app.schemas import GradeInput, GradeModelOutput
 
-REQUESTED_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gpt-6-luna"
 PROMPT_VERSION = "grade-v5"
-AI_TIMEOUT_MS = 30000
 
 GRADING_PROMPT = """
 채점자가 지정한 필수 조건을 기준으로 학생 답안을 평가하세요.
@@ -74,56 +73,55 @@ def required_condition_ids(answer: GradeInput) -> tuple[str, ...]:
     return tuple(f"condition_{index}" for index in range(1, len(answer.required_conditions) + 1))
 
 def request_prediction(answer: GradeInput) -> GradeModelResult:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise GradeAIError(
             500,
             "ai_configuration_error",
             "ai_call",
-            "Gemini API key is not configured.",
+            "OpenAI API key is not configured.",
         )
 
+    requested_model = os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_MODEL
     condition_ids = required_condition_ids(answer)
     contents = answer.model_dump(exclude={"required_conditions"})
     contents["required_conditions"] = [
         {"criterion_id": criterion_id, "text": condition} for criterion_id, condition in zip(condition_ids, answer.required_conditions, strict=True)
     ]
 
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=AI_TIMEOUT_MS,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
-    )
-
     try:
-        started_at = perf_counter()
-        response = client.models.generate_content(
-            model=REQUESTED_MODEL,
-            contents=json.dumps(contents, ensure_ascii=False),
-            config=types.GenerateContentConfig(
-                system_instruction=GRADING_PROMPT,
-                response_mime_type="application/json",
-                response_json_schema=GradeModelOutput.model_json_schema(),
-                automatic_continuation=False,
-            ),
+        with OpenAI(api_key=api_key, timeout=30, max_retries=0) as client:
+            started_at = perf_counter()
+            response = client.responses.create(
+                model=requested_model,
+                instructions=GRADING_PROMPT,
+                input=json.dumps(contents, ensure_ascii=False),
+                text={
+                    "format": {
+                        "type": "json_schema",
+                        "name": "grade_model_output",
+                        "strict": True,
+                        "schema": GradeModelOutput.model_json_schema(),
+                    }
+                },
+                store=False,
+            )
+            ai_latency_ms = round((perf_counter() - started_at) * 1000)
+    except APITimeoutError as exc:
+        raise GradeAIError(504, "ai_timeout", "ai_call", "AI service timed out") from exc
+    except APIError as exc:
+        raise GradeAIError(502, "ai_upstream_error", "ai_call", "AI service request failed") from exc
+
+    if response.status != "completed":
+        raise GradeAIError(
+            502,
+            "ai_output_validation_error",
+            "ai_output_validation",
+            "AI service did not complete the grading result.",
         )
-        ai_latency_ms = round((perf_counter() - started_at) * 1000)
-    except TimeoutException as exc:
-        raise GradeAIError(
-            504, "ai_timeout", "ai_call", "AI service timed out."
-        ) from exc
-    except (errors.APIError, TransportError) as exc:
-        raise GradeAIError(
-            502, "ai_upstream_error", "ai_call", "AI service request failed."
-        ) from exc
-    finally:
-        client.close()
 
-    # 응답 검증 단계 분리
     try:
-        prediction = GradeModelOutput.model_validate_json(response.text or "")
+        prediction = GradeModelOutput.model_validate_json(response.output_text)
     except ValidationError as exc:
         raise GradeAIError(
             502,
@@ -143,8 +141,8 @@ def request_prediction(answer: GradeInput) -> GradeModelResult:
 
     return GradeModelResult(
         prediction=prediction,
-        requested_model=REQUESTED_MODEL,
-        reported_model_version=(response.model_version or "").strip() or None,
+        requested_model=requested_model,
+        reported_model_version=(response.model or "").strip() or None,
         prompt_version=PROMPT_VERSION,
         prompt_hash=PROMPT_HASH,
         ai_latency_ms=ai_latency_ms,

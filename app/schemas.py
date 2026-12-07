@@ -7,7 +7,6 @@ Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 Answer = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
-# 채점자가 POST /grade로 보내는 입력
 class GradeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -22,7 +21,6 @@ class GradeRequest(BaseModel):
     request_id: UUID4
     input: GradeInput
 
-# API에서 사용자에게 보여주는 Gemini의 채점 제안.
 class GradePrediction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -37,7 +35,6 @@ class ModelCriterionAssessment(BaseModel):
     status: CriterionStatus
     quote: str | None
 
-# Gemini 응답에는 전체 제안과 조건별 판정이 함께 들어온다
 class GradeModelOutput(GradePrediction):
     assessments: list[ModelCriterionAssessment] = Field(min_length=1)
 
@@ -50,7 +47,6 @@ class SignalResponse(BaseModel):
     is_critical_override: bool
     metadata: dict[str, Any]
 
-# core의 AlertOutput에서 API에 노출할 검토 결과
 class GradeReview(BaseModel):
     rubric_decision: DecisionType | None
     level: str
@@ -60,11 +56,10 @@ class GradeReview(BaseModel):
     reason_summary: str
     signals: list[SignalResponse]
 
-# 상세 조회용으로 조건별 판정에 채점자가 입력한 조건 문구를 붙인다
 class CriterionReview(CriterionAssessment):
     criterion_text: Question
+    quote: str | None = None
 
-# DynamoDB 저장과 GET /grades/{alert_id}에서 공통으로 사용하는 형식
 class GradeRecord(BaseModel):
     request_id: str
     event_id: str
@@ -81,7 +76,6 @@ class GradeRecord(BaseModel):
     prompt_hash: str
     ai_latency_ms: int
 
-# 이번 HTTP 요청의 전체 처리 시간은 POST 응답에 추가한다
 class GradeResponse(GradeRecord):
     latency_ms: int
 
