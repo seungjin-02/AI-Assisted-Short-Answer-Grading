@@ -31,6 +31,7 @@ export function validateGrade(a) {
   requireValid(requestIdPattern.test(a.request_id) && typeof a.event_id === 'string' && date(a.created_at));
   requireValid(['INFO','WARN','CRITICAL'].includes(a.level) && typeof a.human_required === 'boolean');
   requireValid(integer(a.risk_score) && integer(a.uncertainty_score) && typeof a.reason_summary === 'string');
+  requireValid(a.rubric_decision === undefined || [null,'approve','reject'].includes(a.rubric_decision));
   requireValid(typeof a.model_version === 'string');
   requireValid(object(a.prediction) && ['approve','reject'].includes(a.prediction.decision_type)
     && Number.isFinite(a.prediction.confidence) && a.prediction.confidence >= 0 && a.prediction.confidence <= 1
@@ -52,6 +53,7 @@ export function gradePage(grades, query) {
   const cursor = query.cursor_created_at ? {created_at: query.cursor_created_at, request_id: query.cursor_request_id} : null;
   const filtered = grades.filter(grade =>
     (!query.level || grade.level === query.level) &&
+    (!query.rubric || (query.rubric === 'hold' ? grade.rubric_decision === null : grade.rubric_decision === query.rubric)) &&
     (!query.human || String(grade.human_required) === query.human) &&
     (!query.created_from || timestamp(grade.created_at) >= timestamp(query.created_from)) &&
     (!query.created_to || timestamp(grade.created_at) < timestamp(query.created_to)) &&
@@ -96,9 +98,9 @@ export function summaryFor(grade) { return grade.reason_summary; }
 export function displayGrade(record) {
   requireValid(object(record) && object(record.review));
   const {request_id, event_id, created_at, prediction, criterion_reviews, model_version, review} = record;
-  const {level, human_required, risk_score, uncertainty_score, reason_summary, signals} = review;
+  const {rubric_decision, level, human_required, risk_score, uncertainty_score, reason_summary, signals} = review;
   return validateGrade({request_id, event_id, created_at, prediction, criterion_reviews, model_version,
-    level, human_required, risk_score, uncertainty_score, reason_summary, signals});
+    rubric_decision, level, human_required, risk_score, uncertainty_score, reason_summary, signals});
 }
 export function evidenceValues(evidence) {
   return Object.entries(evidence).map(([key,value]) => ({key, raw:JSON.stringify(value), missing:value === null}));
@@ -109,7 +111,8 @@ export const statusText = Object.freeze({
   invalid:'응답 데이터를 확인할 수 없습니다.'
 });
 export class QueryInputError extends Error {}
-export const defaultDraft = Object.freeze({limit: '5', level: '', human: '', created_from: '', created_to: '', sort_order: 'desc'});
+export const defaultDraft = Object.freeze({limit: '5', level: '', rubric: '', human: '', created_from: '', created_to: '', sort_order: 'desc'});
+const validRubricFilter = value => ['', 'approve', 'reject', 'hold'].includes(value);
 function positiveInteger(draft) {
   if (typeof draft !== 'string' || !/^\d+$/.test(draft)) return null;
   const value = Number(draft);
@@ -125,10 +128,10 @@ function kstBoundary(input) {
 export function queryFromDraft(draft) {
   const limit = positiveInteger(draft.limit);
   if (limit === null || limit > 100) throw new QueryInputError('조회 개수는 1~100의 정수로 입력하세요.');
-  if (!['', 'INFO', 'WARN', 'CRITICAL'].includes(draft.level) || !['', 'true', 'false'].includes(draft.human) || !['asc', 'desc'].includes(draft.sort_order)) throw new QueryInputError('조회 조건을 확인하세요.');
+  if (!validRubricFilter(draft.rubric ?? '') || !['', 'INFO', 'WARN', 'CRITICAL'].includes(draft.level) || !['', 'true', 'false'].includes(draft.human) || !['asc', 'desc'].includes(draft.sort_order)) throw new QueryInputError('조회 조건을 확인하세요.');
   const created_from = kstBoundary(draft.created_from), created_to = kstBoundary(draft.created_to);
   if (created_from && created_to && timestamp(created_from) >= timestamp(created_to)) throw new QueryInputError('생성 시작 시각은 종료 시각보다 빨라야 합니다.');
-  return {limit, level: draft.level, human: draft.human, created_from, created_to, sort_order: draft.sort_order};
+  return {limit, level: draft.level, rubric: draft.rubric ?? '', human: draft.human, created_from, created_to, sort_order: draft.sort_order};
 }
 export function queryIsDirty(state) {
   try {
@@ -196,7 +199,7 @@ export function createController(adapter, onChange = () => {}) {
     const applied = {...state.query, ...query};
     requireValid(integer(applied.limit) && applied.limit >= 1 && applied.limit <= 100);
     requireValid(['', 'INFO', 'WARN', 'CRITICAL'].includes(applied.level) && ['', 'true', 'false'].includes(applied.human));
-    requireValid(['asc', 'desc'].includes(applied.sort_order));
+    requireValid(validRubricFilter(applied.rubric) && ['asc', 'desc'].includes(applied.sort_order));
     requireValid((applied.created_from === '' || date(applied.created_from)) && (applied.created_to === '' || date(applied.created_to)));
     requireValid(!applied.created_from || !applied.created_to || timestamp(applied.created_from) < timestamp(applied.created_to));
     let candidate = initialSelection;
@@ -280,7 +283,7 @@ export function createController(adapter, onChange = () => {}) {
     return load(query);
   }
   function resetFilters() {
-    for (const name of ['level', 'human', 'created_from', 'created_to']) state.draft[name] = '';
+    for (const name of ['level', 'rubric', 'human', 'created_from', 'created_to']) state.draft[name] = '';
     state.queryError = '';
     notify();
   }

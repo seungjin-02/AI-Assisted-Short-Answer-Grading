@@ -45,10 +45,15 @@ export function startDashboard(document, location, fetchRequest = globalThis.fet
         if (grade === null) throw new GradeNotFound();
         return grade;
       }
-      return api.detail(id);
+      const grade = await api.detail(id);
+      const input = submitted.get(id);
+      return input?.student_answer === undefined
+        ? grade
+        : {...grade, student_answer: input.student_answer, question: input.question};
     },
     submit: async (id, input, retry) => {
-      const grade = await api.submit(id, input, retry);
+      const result = await api.submit(id, input, retry);
+      const grade = {...result, student_answer: input.student_answer, question: input.question};
       submitted.set(id, grade);
       saveSubmittedIds();
       return grade;
