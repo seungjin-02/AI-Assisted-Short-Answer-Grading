@@ -51,8 +51,8 @@ function queryInputs(state) {
 }
 function idInput(state) {
   return `<form id="id-form" class="query-input direct-query" novalidate>
-    <label for="alert-id">요청 ID</label>
-    <div class="query-line"><input id="alert-id" type="text" spellcheck="false" autocomplete="off" value="${esc(state.idInput.draft)}" aria-describedby="id-note" aria-invalid="${Boolean(state.idInput.error)}">
+    <label for="alert-id">요청 ID 직접 조회</label>
+    <div class="query-line"><input id="alert-id" type="text" placeholder="요청 ID(UUID)를 입력하세요" spellcheck="false" autocomplete="off" value="${esc(state.idInput.draft)}" aria-describedby="id-note" aria-invalid="${Boolean(state.idInput.error)}">
     <button type="submit">상세 조회</button></div>
     <p id="id-note" class="input-note ${state.idInput.error ? 'input-error' : ''}" ${state.idInput.error ? 'role="alert"' : ''}>${esc(state.idInput.error || '')}</p>
     </form>`;
