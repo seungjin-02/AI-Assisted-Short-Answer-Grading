@@ -1,15 +1,25 @@
 export function gradeForm() {
-  return `<section id="grading-tools" class="query-shell grade-shell" aria-labelledby="grade-title" hidden>
-    <h2 id="grade-title">채점 입력</h2>
+  return `<section id="grading-tools" class="grade-shell" aria-label="채점 입력" hidden>
     <form id="grade-form">
       <fieldset>
-        <label>문제<textarea name="question" rows="2" required></textarea></label>
+        <label class="grade-card"><span class="grade-label">문제</span>
+          <textarea name="question" rows="2" required></textarea>
+        </label>
         <div class="grade-answers">
-          <label>모범 답안<textarea name="reference_answer" rows="5" required></textarea></label>
-          <label>학생 답안<textarea name="student_answer" rows="5" required></textarea></label>
+          <label class="grade-card reference-card"><span class="status-pill neutral">모범 답안</span>
+            <textarea name="reference_answer" rows="5" required></textarea>
+          </label>
+          <label class="grade-card student-card"><span class="status-pill positive">학생 답안</span>
+            <textarea name="student_answer" rows="5" required></textarea>
+          </label>
         </div>
-        <label>필수 조건<textarea name="required_conditions" rows="4" required aria-describedby="conditions-note"></textarea></label>
-        <p id="conditions-note" class="input-note">조건을 한 줄에 하나씩 입력하세요.</p>
+        <div class="grade-card">
+          <div class="criteria-heading">
+            <label for="grade-conditions" class="grade-label">필수 조건</label>
+            <p id="conditions-note" class="input-note">한 줄에 조건 하나씩 입력</p>
+          </div>
+          <textarea id="grade-conditions" name="required_conditions" rows="4" required aria-describedby="conditions-note"></textarea>
+        </div>
         <div class="query-actions"><button type="submit">채점 요청</button></div>
       </fieldset>
       <p id="grade-progress" class="grade-message" role="status"></p>

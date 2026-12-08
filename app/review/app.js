@@ -30,7 +30,6 @@ const sev = a => `<span class="sev ${a.level}">${levelIcon(a.level)}<span>${a.le
     </span>`;
 const review = a => `<span class="review-status ${a.human_required?'':'none'}">${icon(a.human_required?'person':'minus')}<span>${a.human_required?'추가 검토 필요':'추가 검토 신호 없음'}</span>
     </span>`;
-const policy = `${icon('info')}<span>추가 검토 신호 없음은 안전 또는 처리 완료를 의미하지 않습니다.</span>`;
 function queryInputs(state) {
   const d = state.draft;
   return `<form id="query-form" class="query-form" novalidate>
@@ -40,8 +39,10 @@ function queryInputs(state) {
       <div class="filter"><label for="level">평가 수준</label><select id="level"><option value="">전체 수준</option>${['INFO','WARN','CRITICAL'].map(v=>`<option ${v===d.level?'selected':''}>${v}</option>`).join('')}</select></div>
       <div class="filter"><label for="rubric">기준상 판정</label><select id="rubric"><option value="">전체 판정</option>${Object.entries(rubricLabels).map(([value,label])=>`<option value="${value}" ${d.rubric===value?'selected':''}>${label}</option>`).join('')}</select></div>
       <div class="filter"><label for="human">사람 검토</label><select id="human"><option value="">전체 검토 요구</option><option value="true" ${d.human==='true'?'selected':''}>추가 검토 필요</option><option value="false" ${d.human==='false'?'selected':''}>추가 검토 신호 없음</option></select></div>
-      <div class="filter date-filter"><label for="created-from">생성 시작 · KST</label><input id="created-from" type="datetime-local" step="1" value="${esc(d.created_from)}"></div>
-      <div class="filter date-filter"><label for="created-to">생성 종료 · KST</label><input id="created-to" type="datetime-local" step="1" value="${esc(d.created_to)}"></div>
+      <div class="query-dates">
+        <div class="filter"><label for="created-from">생성 시작 · KST</label><input id="created-from" type="datetime-local" step="1" value="${esc(d.created_from)}"></div>
+        <div class="filter"><label for="created-to">생성 종료 · KST</label><input id="created-to" type="datetime-local" step="1" value="${esc(d.created_to)}"></div>
+      </div>
     </div>
     <p class="input-note">개수 1~100 · 채점 결과 저장 시각 기준 · 시작 포함 / 종료 미포함</p>
     <div class="query-actions"><button type="submit">조회</button><button type="button" id="reset" class="filter-reset">필터 초기화</button><span id="query-dirty" role="status"></span></div>
@@ -60,17 +61,18 @@ function idInput(state) {
 function rows(items, selected) {
   return items.map(a=>`<article id="row-${a.request_id}" class="inbox-row ${a.request_id===selected?'selected':''}" aria-label="요청 ${esc(a.request_id)}">
     <time class="row-time" datetime="${a.created_at}"><span>${timeParts(a).time}</span><span>${timeParts(a).date}</span></time>
-    ${sev(a)}
+    ${rubricBadge(a.rubric_decision)}
     <div class="inbox-main">
     <p class="inbox-summary">${esc(summaryFor(a))}</p>
     <span class="mono quiet">${esc(a.request_id)}</span>
     </div>
     ${review(a)}
+    ${sev(a)}
     <button class="view-action" data-select="${a.request_id}" aria-label="${esc(a.request_id)} 상세 보기" ${a.request_id===selected?'aria-current="true"':''}><span>상세</span></button>
     </article>`).join('');
 }
 function queue(items, selected) {
-  return `<div class="master-guide" aria-hidden="true"><span>생성 시각 · KST</span><span>평가 수준</span><span>평가 사유 · request_id</span><span>사람 검토</span><span></span></div><div id="alert-rows" class="inbox-list">${rows(items,selected)}</div>`;
+  return `<div class="master-guide" aria-hidden="true"><span>생성 시각 · KST</span><span>기준상 판정</span><span>평가 사유 · request_id</span><span>사람 검토</span><span>평가 수준</span><span></span></div><div id="alert-rows" class="inbox-list">${rows(items,selected)}</div>`;
 }
 function scores(a){
   return `<div class="scores">
@@ -149,6 +151,10 @@ function trace(a){
 }
 const rubricLabels = {approve:'정답 인정', reject:'정답 불인정', hold:'판정 보류'};
 const decisionTones = {approve:'positive', reject:'negative', hold:'caution'};
+function rubricBadge(decision) {
+  const verdict = decision === null ? 'hold' : decision;
+  return `<span class="status-pill verdict-pill ${decisionTones[verdict] ?? 'neutral'}">${rubricLabels[verdict] ?? '판정 정보 없음'}</span>`;
+}
 const criterionStatus = {
   satisfied: {label:'충족', tone:'positive'},
   not_addressed: {label:'언급 없음', tone:'negative'},
@@ -312,7 +318,7 @@ export function renderDashboard(state, document, controller, adapter) {
       <header class="workspace-head"><h1 id="view-title" tabindex="-1">채점 결과 탐색</h1><p id="view-description" class="quiet"></p></header>
       ${gradeForm()}
       <section id="query-tools" class="query-tools" aria-label="채점 결과 조회"><div class="query-shell"><h2>조회 조건</h2>${queryInputs(state)}</div>${idInput(state)}</section>
-      <div class="split"><section id="master" class="master" aria-labelledby="list-title"><header class="master-head"><div class="list-heading"><h2 id="list-title" tabindex="-1">이 탭의 채점 결과</h2><span class="sort">${icon('clock')}생성 시각 · KST</span></div></header><div id="list-content"></div><div id="pagination"></div><p class="master-foot">${policy}</p></section>
+      <div class="split"><section id="master" class="master" aria-labelledby="list-title"><header class="master-head"><div class="list-heading"><h2 id="list-title" tabindex="-1">이 탭의 채점 결과</h2><span class="sort">${icon('clock')}생성 시각 · KST</span></div></header><div id="list-content"></div><div id="pagination"></div></section>
       <aside id="inspector" class="inspector" aria-label="선택한 채점 결과 상세" hidden=""><div id="detail-head" class="inspector-head" tabindex="-1" role="group" aria-labelledby="detail-target"></div><div id="detail-content"></div></aside></div>
       <button id="back-to-top" class="back-to-top" type="button" hidden>${icon('up')}<span>맨 위로</span></button></main>`;
     cache = {buttons: new WeakSet(),view:'explore'};
