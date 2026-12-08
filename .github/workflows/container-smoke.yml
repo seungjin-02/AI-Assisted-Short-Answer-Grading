@@ -1,0 +1,51 @@
+name: Container smoke test
+
+on:
+  push:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - 'app/**'
+      - 'core/**'
+      - .github/workflows/container-smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IMAGE: short-answer-grading:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build Docker image
+        run: |
+          docker build --tag "$IMAGE" .
+          docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}} user={{.Config.User}}' "$IMAGE"
+      - name: Start container
+        run: docker run --detach --name grading-smoke --publish 127.0.0.1:8000:8000 "$IMAGE"
+      - name: Check API and dashboard
+        run: |
+          base='http://127.0.0.1:8000'
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused --max-time 3 "$base/health" \
+            | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
+          curl --fail --silent --show-error "$base/review" | grep -F '/review-assets/review.js'
+          curl --fail --silent --show-error "$base/review-assets/grading-form.js" | grep -F 'reference-card'
+          curl --fail --silent --show-error "$base/review-assets/review.css" | grep -F '.grade-card'
+          status=$(curl --silent --show-error --output "$RUNNER_TEMP/grade-error.json" \
+            --write-out '%{http_code}' --header 'Content-Type: application/json' --data '{}' "$base/grade")
+          test "$status" = 422
+          python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["request_id"]; assert data["error"]["error_type"] == "request_validation_error"' \
+            < "$RUNNER_TEMP/grade-error.json"
+          docker logs grading-smoke 2>&1 | grep -F '"error_type": "request_validation_error"'
+      - name: Print logs on failure
+        if: failure()
+        run: |
+          if docker container inspect grading-smoke >/dev/null 2>&1; then
+            docker logs grading-smoke
+          fi
