@@ -6,9 +6,9 @@
 
 ```mermaid
 flowchart TB
-    UI["브라우저 대시보드"]
+    UI["채점 대시보드"]
     API["FastAPI"]
-    ADAPTER["AI 응답 검증 · 평가 어댑터"]
+    ADAPTER["평가 어댑터"]
     MODEL["OpenAI Responses API"]
     CORE["규칙 기반 Core"]
     DB["DynamoDB"]
@@ -17,7 +17,7 @@ flowchart TB
     UI -->|"채점 · 요청 ID 조회"| API
     API -->|"채점 입력"| ADAPTER
     ADAPTER <-->|"조건별 평가 · 인용문"| MODEL
-    ADAPTER <-->|"DecisionEvent · 판정과 Signal"| CORE
+    ADAPTER <-->|"DecisionEvent · 결과"| CORE
     API <-->|"결과 저장 · 단건 읽기"| DB
     API --> LOG
 ```
