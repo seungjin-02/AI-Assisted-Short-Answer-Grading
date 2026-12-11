@@ -1,15 +1,16 @@
 from pathlib import Path
 from time import perf_counter
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4
 
-from app.grade_repository import DuplicateGradeError, get_grade, save_grade
-from app.schemas import ErrorDetail, ErrorResponse, GradeRecord, GradeRequest, GradeResponse
+from app.grade_repository import DuplicateGradeError, get_grade, save_grade, search_grades
+from app.schemas import ErrorDetail, ErrorResponse, GradeListResponse, GradeRecord, GradeRequest, GradeResponse, GradeSearch
 from app.services.evaluation_service import evaluate_grade
 from app.services.grading_service import GradeAIError, request_prediction
 from app.utils.structured_logging import log_request_completed
@@ -17,13 +18,11 @@ from app.utils.structured_logging import log_request_completed
 app = FastAPI(title="AI Short-Answer Grading Review")
 
 review_dir = Path(__file__).resolve().parent / "review"
-app.mount("/review-assets", StaticFiles(directory=review_dir), name="review-assets")
-
+app.mount("/review-assets", StaticFiles(directory=review_dir), name="review-assets") # CSS와 JavaScript를 받을 주소 열기
 
 @app.get("/review", response_class=HTMLResponse, include_in_schema=False)
-def review_page() -> FileResponse:
+def review_page() -> FileResponse: # 8080/review 대시보드 열기
     return FileResponse(review_dir / "index.html", media_type="text/html")
-
 
 def error_response(request: Request, status_code: int, error_type: str, message: str) -> JSONResponse:
     request.state.error_type = error_type
@@ -53,17 +52,11 @@ async def request_middleware(request: Request, call_next):
         if request.state.stage == "persistence":
             request.state.persistence_outcome = "failed"
             response = error_response(
-                request,
-                500,
-                "persistence_error",
-                "Could not save grading result.",
+                request,500,"persistence_error","Could not save grading result"
             )
         else:
             response = error_response(
-                request,
-                500,
-                "internal_error",
-                "Could not complete the request.",
+                request,500,"internal_error","Could not complete the request",
             )
 
     latency_ms = round((perf_counter() - request.state.started_at) * 1000)
@@ -107,11 +100,12 @@ def grade(payload: GradeRequest, request: Request):
     except GradeAIError as exc:
         request.state.stage = exc.failure_stage
 
-        return error_response(request, exc.status_code, exc.error_type, str(exc))
+        return error_response(
+            request, exc.status_code, exc.error_type, str(exc)
+        )
 
     request.state.model_version = model_result.reported_model_version or model_result.requested_model
     request.state.ai_latency_ms = model_result.ai_latency_ms
-
     request.state.stage = "core_evaluation"
     record = evaluate_grade(request_id, payload.input, model_result)
 
@@ -121,10 +115,7 @@ def grade(payload: GradeRequest, request: Request):
     except DuplicateGradeError:
         request.state.persistence_outcome = "duplicate"
         return error_response(
-            request,
-            409,
-            "duplicate_grade",
-            "A grading record already exists for this request ID",
+            request,409,"duplicate_grade","A grading record already exists for this request ID"
         )
 
     request.state.persistence_outcome = "saved"
@@ -133,6 +124,10 @@ def grade(payload: GradeRequest, request: Request):
 
     return GradeResponse(**record.model_dump(), latency_ms=latency_ms)
 
+@app.get("/grades", response_model=GradeListResponse)
+def list_grades(query: Annotated[GradeSearch, Query()], request: Request) -> GradeListResponse:
+    request.state.stage = "lookup"
+    return search_grades(query)
 
 @app.get("/grades/{request_id}", response_model=GradeRecord)
 def read_grade(request_id: UUID4, request: Request):
@@ -143,10 +138,7 @@ def read_grade(request_id: UUID4, request: Request):
     record = get_grade(request_id_text)
     if record is None:
         return error_response(
-            request,
-            404,
-            "grade_not_found",
-            "Grading record was not found",
+            request,404,"grade_not_found","Grading record was not found",
         )
 
     return record
