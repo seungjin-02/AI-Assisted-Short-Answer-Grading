@@ -12,7 +12,7 @@
 
 [배포 설정과 운영 기록](docs/operations.md) · [검증한 코드](https://github.com/seungjin-02/AI-Assisted-Short-Answer-Grading/tree/f342a95121ec31da0ddb9c8399523aa6651ed180)
 
-| 2026년 12월 13일 확인한 항목 | 결과 |
+| 확인한 항목 | 결과 |
 | --- | --- |
 | AWS에서 가상 답안 채점 및 재조회 | 저장 201, 같은 ID로 상세 조회 200 |
 | 별도 HTTPS 점검 5회 | 상태·화면·상세 조회 20건 모두 200, 빈 요청 5건 모두 422 |
